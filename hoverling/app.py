@@ -249,8 +249,6 @@ class App:
         embedded = self.tray is not None and self.tray.connected
         self.close_hint.set_text("关闭主窗口可收起到托盘。点击顶栏图标可打开系统菜单。"
                                  if embedded else "当前桌面未连接系统托盘，关闭主窗口将退出指译。")
-        if not embedded and not self.window.get_visible():
-            self.open_control()
 
     def close_control(self, *_):
         if self.tray is None or not self.tray.connected:
