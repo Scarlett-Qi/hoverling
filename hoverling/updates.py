@@ -1,4 +1,4 @@
-"""Check public GitHub releases when the user requests it."""
+"""Check the latest public GitHub release in the background."""
 import http.client
 import re
 import threading
@@ -51,3 +51,31 @@ def start_update_check(dispatch, finished):
         dispatch(finished, message, url)
 
     threading.Thread(target=work, name="hoverling-update", daemon=True).start()
+
+
+def update_hint_text(url):
+    tag = url.rsplit("/", 1)[-1].removeprefix("v")
+    return f"有新版本 v{tag}"
+
+
+class ReleaseChecks:
+    """Share an in-flight check between the main window and its settings."""
+    def __init__(self, dispatch, update_home):
+        self.dispatch = dispatch
+        self.update_home = update_home
+        self.pending = None
+
+    def check(self, callback=None):
+        start = self.pending is None
+        if start:
+            self.pending = []
+        if callback is not None:
+            self.pending.append(callback)
+        if start:
+            start_update_check(self.dispatch, self.finished)
+
+    def finished(self, message, url):
+        callbacks, self.pending = self.pending, None
+        self.update_home(url)
+        for callback in callbacks:
+            callback(message, url)

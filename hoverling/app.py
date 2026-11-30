@@ -19,7 +19,7 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
 from . import __version__, theme
-from .updates import start_update_check
+from .updates import ReleaseChecks, update_hint_text
 from .core import OCR, ROOT, Target, explicit_target, target_at
 from .formatting import render_markdown
 from .profiles import AIProfiles
@@ -35,6 +35,8 @@ window {{ background: {theme.CANVAS}; color: {theme.INK}; }}
 .note {{ color: {theme.MUTED}; font-size: 11px; }}
 button {{ border-radius: {theme.CONTROL_RADIUS}px; padding: 6px 12px; }}
 button.suggested-action {{ background: {theme.ACCENT}; color: white; }}
+button.update-hint {{ color: {theme.UPDATE_TEXT}; background: {theme.UPDATE_FILL}; border: 1px solid {theme.UPDATE_EDGE};
+    border-radius: 12px; padding: 2px 8px; min-height: 0; box-shadow: none; font-size: 12px; font-weight: 600; }}
 entry {{ border-radius: {theme.CONTROL_RADIUS}px; padding: 6px; }}
 """.encode("ascii")
 
@@ -81,7 +83,7 @@ class KeyState:
             self.display = None
 
 
-def update_button(dialog):
+def update_button(dialog, check):
     button = Gtk.Button(label="检查更新")
     release_url = None
 
@@ -103,7 +105,7 @@ def update_button(dialog):
         else:
             button.set_sensitive(False)
             button.set_label("正在检查…")
-            start_update_check(GLib.idle_add, finished)
+            check(finished)
 
     button.connect("clicked", clicked)
     return button
@@ -152,10 +154,12 @@ class App:
         self.primary = Gtk.Clipboard.get(Gdk.SELECTION_PRIMARY)
         self.clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
         self.primary.connect("owner-change", self.selection_changed)
+        self.release_checks = ReleaseChecks(GLib.idle_add, self.update_hint)
         self._make_control()
         self._make_tip()
         self._make_tray()
         self.timer_id = GLib.timeout_add(90, self.tick)
+        self.release_checks.check()
 
     def _make_control(self):
         self.window = Gtk.Window(title="指译 HoverLing · Linux 桌面翻译")
@@ -167,6 +171,12 @@ class App:
         head = Gtk.Box(spacing=8)
         head.pack_start(label("指译 HoverLing", "title"), False, False, 0)
         head.pack_start(label(f"v{__version__}", "subtitle"), False, False, 0)
+        self.update_link = Gtk.LinkButton.new("")
+        self.update_link.set_no_show_all(True)
+        self.update_link.set_valign(Gtk.Align.CENTER)
+        self.update_link.get_style_context().add_class("update-hint")
+        self.update_link.set_tooltip_text("打开新版发布页")
+        head.pack_start(self.update_link, False, False, 0)
         box.pack_start(head, False, False, 0)
         box.pack_start(label("自己划选文字，只翻译你选中的内容。", "subtitle"), False, False, 0)
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -217,6 +227,14 @@ class App:
         self.close_hint = label("", "note")
         box.pack_start(self.close_hint, False, False, 0)
         self.window.show_all()
+
+    def update_hint(self, url):
+        if not self.running:
+            return
+        if url:
+            self.update_link.set_uri(url)
+            self.update_link.set_label(update_hint_text(url))
+        self.update_link.set_visible(bool(url))
 
     def _make_tray(self):
         self.tray = None
@@ -948,7 +966,7 @@ class App:
         box.pack_start(error, False, False, 0)
         about = Gtk.Box(spacing=10)
         about.pack_start(label(f"指译 HoverLing v{__version__}", "subtitle"), False, False, 0)
-        about.pack_end(update_button(dialog), False, False, 0)
+        about.pack_end(update_button(dialog, self.release_checks.check), False, False, 0)
         box.pack_start(about, False, False, 0)
         dialog.show_all()
         while dialog.run() == Gtk.ResponseType.OK:

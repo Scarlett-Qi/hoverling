@@ -40,9 +40,10 @@ def mode_label(values):
 
 
 class SettingsDialog(wx.Dialog):
-    def __init__(self, parent, settings):
+    def __init__(self, parent, settings, check=None):
         super().__init__(parent, title="取词与 AI 设置", style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
         window_corners(self)
+        self.check = check or (lambda finished: start_update_check(wx.CallAfter, finished))
         self.settings = settings
         vals = settings.values
         self.profiles = AIProfiles(vals)
@@ -165,7 +166,7 @@ class SettingsDialog(wx.Dialog):
             return
         self.update_checked("正在检查…", None)
         self.update_button.Disable()
-        start_update_check(wx.CallAfter, self.update_checked)
+        self.check(self.update_checked)
 
     def update_checked(self, message, url):
         if not self or self.IsBeingDeleted():

@@ -5,7 +5,7 @@ from functools import lru_cache
 
 import wx
 
-from ..theme import ACCENT, CANVAS, CARD_RADIUS, CONTROL_RADIUS, INK, LINE, MUTED, PAPER
+from ..theme import UPDATE_EDGE, UPDATE_FILL, UPDATE_TEXT, ACCENT, CANVAS, CARD_RADIUS, CONTROL_RADIUS, INK, LINE, MUTED, PAPER
 
 
 def window_corners(window, *, small=False):
@@ -82,11 +82,12 @@ class Surface(wx.Panel):
 
 class ActionButton(wx.Button):
     """Use the Windows button for input and accessibility, paint its face locally."""
-    def __init__(self, parent, text, id, primary, quiet):
+    def __init__(self, parent, text, id, primary, quiet, badge=False):
         super().__init__(parent, id=id, label=text, style=wx.BU_EXACTFIT | wx.BORDER_NONE)
         self.primary = primary
         self.quiet = quiet
-        typeface(self, 10)
+        self.badge = badge
+        typeface(self, 9 if badge else 10, bold=badge)
         self.SetBackgroundStyle(wx.BG_STYLE_PAINT)
         d = self.FromDIP
         self.SetMinSize(wx.Size(max(d(32), self.GetTextExtent(text).width + d(26)), d(32)))
@@ -127,6 +128,8 @@ class ActionButton(wx.Button):
         pressed = bool(ctypes.windll.user32.SendMessageW(wintypes.HWND(self.GetHandle()), 0xF2, 0, 0) & 4)
         if not self.IsEnabled():
             fill, edge, text = "#EEEEEE", "#E5E5E5", "#787878"
+        elif self.badge:
+            fill, edge, text = (UPDATE_EDGE if pressed or hot else UPDATE_FILL), UPDATE_EDGE, UPDATE_TEXT
         elif self.primary:
             fill = "#105D50" if pressed else "#198775" if hot else ACCENT
             edge, text = fill, PAPER
@@ -135,7 +138,7 @@ class ActionButton(wx.Button):
             edge, text = (fill if self.quiet else "#E4E8EB"), INK
         gc.SetBrush(wx.Brush(fill))
         gc.SetPen(wx.Pen(edge))
-        gc.DrawRoundedRectangle(.5, .5, width-1, height-1, self.FromDIP(CONTROL_RADIUS))
+        gc.DrawRoundedRectangle(.5, .5, width-1, height-1, self.FromDIP(12 if self.badge else CONTROL_RADIUS))
         if self.HasFocus():
             gc.SetBrush(wx.TRANSPARENT_BRUSH)
             gc.SetPen(wx.Pen(PAPER if self.primary else INK, self.FromDIP(1)))
@@ -146,8 +149,8 @@ class ActionButton(wx.Button):
         dc.DrawLabel(self.GetLabelText(), self.GetClientRect(), wx.ALIGN_CENTER)
 
 
-def action(parent, text, handler, *, primary=False, quiet=False, id=wx.ID_ANY):
-    control = ActionButton(parent, text, id, primary, quiet)
+def action(parent, text, handler, *, primary=False, quiet=False, id=wx.ID_ANY, badge=False):
+    control = ActionButton(parent, text, id, primary, quiet, badge)
     if handler is not None:
         control.Bind(wx.EVT_BUTTON, lambda event: handler())
     return control

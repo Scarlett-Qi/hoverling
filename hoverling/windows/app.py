@@ -7,6 +7,7 @@ import time
 import wx
 import wx.adv
 from .. import __version__
+from ..updates import ReleaseChecks, update_hint_text
 from ..theme import CARD_PADDING, CONTROL_RADIUS, WORD
 from ..core import explicit_target
 from ..formatting import render_markdown
@@ -205,6 +206,12 @@ class Main(wx.Frame):
         head = wx.BoxSizer(wx.HORIZONTAL)
         head.Add(label(panel, "指译 HoverLing", 17, bold=True), 0, wx.ALIGN_CENTER_VERTICAL)
         head.Add(label(panel, f"v{__version__}", 9, MUTED), 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, d(8))
+        self.release_url = None
+        self.release_checks = ReleaseChecks(wx.CallAfter, self.update_hint)
+        self.update_link = action(panel, "", self.open_release, badge=True)
+        self.update_link.SetToolTip("打开新版发布页")
+        self.update_link.Hide()
+        head.Add(self.update_link, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, d(8))
         layout.Add(head, 0, wx.EXPAND)
         layout.AddSpacer(d(8))
         layout.Add(label(panel, "自己划选文字，只翻译你选中的内容。", 9, MUTED))
@@ -289,6 +296,23 @@ class Main(wx.Frame):
         self.mouse = MouseButtons(self.mouse_button)
         self.timer.Start(60 if self.mouse.hook else 16)
         self.Centre()
+        self.release_checks.check()
+
+    def update_hint(self, url):
+        if self.closed:
+            return
+        self.release_url = url
+        if url:
+            text = update_hint_text(url)
+            self.update_link.SetLabel(text)
+            width = self.update_link.GetTextExtent(text).width + self.FromDIP(16)
+            self.update_link.SetMinSize((width, self.FromDIP(24)))
+        self.update_link.Show(bool(url))
+        self.update_link.GetParent().Layout()
+
+    def open_release(self):
+        if self.release_url and not wx.LaunchDefaultBrowser(self.release_url):
+            self.SetStatusText("无法打开浏览器，请稍后再试。")
 
     def selection_unavailable(self):
         if not self.closed:
@@ -322,7 +346,7 @@ class Main(wx.Frame):
 
     def configure(self):
         self.preview.Hide()
-        with SettingsDialog(self, self.settings) as dialog:
+        with SettingsDialog(self, self.settings, self.release_checks.check) as dialog:
             if dialog.ShowModal() == wx.ID_OK:
                 self.update_controls()
                 self.service.GetParent().Layout()
